@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="hy">
+<head>
+<meta charset="utf-8">
+<title>Ավտոմատների լաբորատորիա և DLP</title>
+<meta name="claude:search" content="Interactive prototype: type a regular expression and see the NFA, DFA and minimal DFA drawn as graphs, step through a test string, then use the same automata to scan text for sensitive data such as emails, card numbers, phone numbers and API keys (a small DLP demo). Regex to finite automaton visualizer. Light and dark themes.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f3f5f7;--fg:#16202b;--mut:#5d6b7a;--card:#fff;--bd:#d3dae1;--ac:#1c4fd7;--acbg:#dfe8ff;--ok:#16794a;--bad:#b3261e;--m0:#ffe08a;--m1:#ffc2b8;--m2:#bfe6ff;--m3:#d9ccff;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10161d;--fg:#e6ecf2;--mut:#93a1b0;--card:#18212b;--bd:#2c3846;--ac:#8fb1ff;--acbg:#22345c;--ok:#5fd694;--bad:#ff8f87;--m0:#6a5a14;--m1:#6e3128;--m2:#1d4a68;--m3:#44367a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10161d;--fg:#e6ecf2;--mut:#93a1b0;--card:#18212b;--bd:#2c3846;--ac:#8fb1ff;--acbg:#22345c;--ok:#5fd694;--bad:#ff8f87;--m0:#6a5a14;--m1:#6e3128;--m2:#1d4a68;--m3:#44367a;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,"Noto Sans Armenian",sans-serif}
+main{max-width:980px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:4px 0 4px}h2{font-size:16px;margin:0 0 10px}
+.mut{color:var(--mut)}
+section{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px;margin:14px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input[type=text],textarea{font:14px ui-monospace,Menlo,Consolas,monospace;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:6px;padding:8px;min-width:0}
+input[type=text]{flex:1 1 220px}textarea{width:100%;min-height:110px;box-sizing:border-box;font-family:inherit}
+button{font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:6px;padding:6px 10px;cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+button.pri{background:var(--ac);color:var(--bg);border-color:var(--ac)}
+button.on{background:var(--acbg);border-color:var(--ac)}
+code{font:13px ui-monospace,Menlo,Consolas,monospace}
+.err{color:var(--bad);min-height:1.4em}
+#gx{overflow-x:auto;border:1px solid var(--bd);border-radius:6px;margin-top:8px;background:var(--bg)}
+svg{display:block;color:var(--fg)}
+.ed{fill:none;stroke:currentColor;stroke-width:1.4}
+.lb{font:12px ui-monospace,Menlo,monospace;text-anchor:middle;dominant-baseline:middle;fill:var(--ac);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.nd .mn{fill:var(--card);stroke:currentColor;stroke-width:1.6}
+.nd .ring{fill:none;stroke:currentColor;stroke-width:1.4}
+.nd text{font:12px ui-monospace,Menlo,monospace;text-anchor:middle;dominant-baseline:central;fill:currentColor}
+.nd.on .mn{fill:var(--acbg);stroke:var(--ac);stroke-width:3}
+#out{white-space:pre-wrap;word-break:break-word;border:1px solid var(--bd);border-radius:6px;padding:8px;background:var(--bg);margin:8px 0}
+mark{border-radius:3px;padding:0 2px;color:var(--fg)}
+.m0{background:var(--m0)}.m1{background:var(--m1)}.m2{background:var(--m2)}.m3{background:var(--m3)}
+ul{padding-left:18px;margin:6px 0}.ok{color:var(--ok)}.bad{color:var(--bad)}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px}
+label{cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+<h1>Ավտոմատների լաբորատորիա + DLP</h1>
+<p class="mut">Գրեք ռեգուլյար արտահայտություն և տեսեք NFA, DFA և մինիմալ DFA։ Ներքևում նույն ավտոմատները փնտրում են զգայուն տվյալներ տեքստում։</p>
+
+<section>
+<h2>1. Արտահայտություն → ավտոմատ</h2>
+<div class="row"><input type="text" id="re" value="(a|b)*abb" aria-label="Ռեգուլյար արտահայտություն" spellcheck="false"><button class="pri" id="bt">Կառուցել</button></div>
+<div class="row" id="pre" style="margin-top:8px"></div>
+<div class="mut" style="font-size:13px;margin-top:6px">Աջակցվում է՝ <code>| * + ? ( ) [ ] . \d \w {n,m}</code></div>
+<div class="err" id="err"></div>
+<div id="st" class="mut"></div>
+<div class="row" id="tabs" style="margin:8px 0 0">
+<button data-t="nfa">NFA (Թոմփսոն)</button><button data-t="dfa">DFA</button><button data-t="min" class="on">Մինիմալ DFA</button></div>
+<div id="gx"></div>
+<div style="margin-top:12px"><b>Ստուգել տողը</b>
+<div class="row" style="margin-top:6px"><input type="text" id="tin" value="aabb" aria-label="Ստուգվող տող" spellcheck="false">
+<input type="range" id="rg" min="0" max="0" value="0" aria-label="Քայլ"></div>
+<div id="res" style="margin-top:6px"></div></div>
+</section>
+
+<section>
+<h2>2. DLP դեմո նույն ավտոմատներով</h2>
+<div class="row" id="dets"></div>
+<textarea id="txt" aria-label="Սկանավորվող տեքստ" spellcheck="false">Բարև, իմ էլ. հասցեն anna.test@example.am է, հեռախոսը +374 91 123456։
+Թեստային քարտ՝ 4111 1111 1111 1111, իսկ սա պարզապես համար է՝ 1234 5678 9012 3456։
+Բանալի՝ sk-abcDEF1234567890xyZ։</textarea>
+<label style="display:block;margin-top:6px"><input type="checkbox" id="rd"> Թաքցնել գտածները (redact)</label>
+<div id="out"></div>
+<div id="list"></div>
+<p class="mut" style="font-size:13px">Նախատիպ. սկանավորումը աշխատում է ASCII սիմվոլների վրա, համընկնումը ամենաձախ և ամենաերկար տարբերակն է։</p>
+</section>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const lab=(name,f)=>({name,f});
+const dig=x=>x>='0'&&x<='9',wrd=x=>/\w/.test(x),spc=x=>x===' '||x==='\t';
+function esc1(c){return c==='d'?lab('\\d',dig):c==='w'?lab('\\w',wrd):c==='s'?lab('\\s',spc):lab(c,x=>x===c)}
+function expand(x,n,m){const a=[];for(let i=0;i<n;i++)a.push(x);if(m===Infinity)a.push({t:'star',x});else{let t=null;for(let i=0;i<m-n;i++)t={t:'alt',a:[t?{t:'cat',a:[x,t]}:x,{t:'cat',a:[]}]};if(t)a.push(t)}return{t:'cat',a}}
+function parse(src){
+ let i=0;const pk=()=>src[i];
+ function cls(){const s0=i-1;let neg=false;if(pk()==='^'){neg=true;i++}const it=[];
+  while(i<src.length&&pk()!==']'){const c=src[i++];
+   if(c==='\\')it.push(esc1(src[i++]).f);
+   else if(pk()==='-'&&src[i+1]!==undefined&&src[i+1]!==']'){i++;const hi=src[i++];it.push(x=>x>=c&&x<=hi)}
+   else it.push(x=>x===c)}
+  if(src[i++]!==']')throw Error('Բացակայում է ]');
+  return lab(src.slice(s0,i),x=>it.some(p=>p(x))!==neg)}
+ function atom(){const c=src[i++];
+  if(c==='('){const x=alt();if(src[i++]!==')')throw Error('Բացակայում է )');return x}
+  if(c==='[')return{t:'set',l:cls()};
+  if(c==='.')return{t:'set',l:lab('.',()=>true)};
+  if(c==='\\'){if(i>=src.length)throw Error('Ավարտվում է \\-ով');return{t:'set',l:esc1(src[i++])}}
+  if('*+?'.includes(c))throw Error('Քվանտիֆիկատորը առանց օպերանդի');
+  return{t:'set',l:lab(c,x=>x===c)}}
+ function rep(){let x=atom();
+  for(;;){const c=pk();
+   if(c==='*'){i++;x={t:'star',x}}
+   else if(c==='+'){i++;x={t:'cat',a:[x,{t:'star',x}]}}
+   else if(c==='?'){i++;x={t:'alt',a:[x,{t:'cat',a:[]}]}}
+   else if(c==='{'){const m=/^\{(\d+)(,(\d*))?\}/.exec(src.slice(i));if(!m)break;i+=m[0].length;const n=+m[1];x=expand(x,n,m[2]===undefined?n:m[3]===''?Infinity:+m[3])}
+   else break}
+  return x}
+ function seq(){const a=[];while(i<src.length&&pk()!=='|'&&pk()!==')')a.push(rep());return{t:'cat',a}}
+ function alt(){const a=[seq()];while(pk()==='|'){i++;a.push(seq())}return a.length>1?{t:'alt',a}:a[0]}
+ const r=alt();if(i<src.length)throw Error('Ավելորդ )');return r}
+function nfa(ast){
+ const E=[];let n=0;const ns=()=>n++,ed=(a,b,l)=>E.push({a,b,l});
+ function b(x){
+  if(x.t==='set'){const s=ns(),e=ns();ed(s,e,x.l);return[s,e]}
+  if(x.t==='cat'){if(!x.a.length){const s=ns(),e=ns();ed(s,e,null);return[s,e]}
+   let[s,e]=b(x.a[0]);for(let k=1;k<x.a.length;k++){const[s2,e2]=b(x.a[k]);ed(e,s2,null);e=e2}return[s,e]}
+  if(x.t==='alt'){const s=ns(),e=ns();x.a.forEach(y=>{const[s2,e2]=b(y);ed(s,s2,null);ed(e2,e,null)});return[s,e]}
+  const s=ns(),e=ns(),[s2,e2]=b(x.x);ed(s,s2,null);ed(s,e,null);ed(e2,s2,null);ed(e2,e,null);return[s,e]}
+ const[s,e]=b(ast);return{n,E,s,e}}
+function rg(cs){const P=[];let a=0;for(let i=1;i<=cs.length;i++)if(i===cs.length||cs[i].charCodeAt(0)!==cs[i-1].charCodeAt(0)+1){P.push(cs.slice(a,i));a=i}
+ const f=c=>c===' '?'␣':c;const o=P.map(r=>r.length>2?f(r[0])+'-'+f(r[r.length-1]):r.map(f).join(','));
+ return o.length>6?o.slice(0,5).join(',')+'…':o.join(',')}
+function groups(N){
+ const L=[...new Set(N.E.filter(e=>e.l).map(e=>e.l))],map=new Map(),G=[],of={};
+ for(let c=32;c<127;c++){const ch=String.fromCharCode(c),sig=L.map(l=>l.f(ch)?1:0).join('');
+  if(!sig.includes('1'))continue;let g=map.get(sig);
+  if(g===undefined){g=G.length;map.set(sig,g);G.push({chars:[]})}G[g].chars.push(ch);of[ch]=g}
+ G.forEach(g=>g.name=rg(g.chars));return{G,of}}
+function dfa(N,Gs){
+ const out=new Map();N.E.forEach(e=>{if(!out.has(e.a))out.set(e.a,[]);out.get(e.a).push(e)});
+ const clo=set=>{const st=[...set],seen=new Set(set);while(st.length){const s=st.pop();for(const e of out.get(s)||[])if(!e.l&&!seen.has(e.b)){seen.add(e.b);st.push(e.b)}}return seen};
+ const key=s=>[...s].sort((a,b)=>a-b).join(',');
+ const st0=clo(new Set([N.s])),idx=new Map([[key(st0),0]]),sets=[st0],tr=[];
+ for(let i=0;i<sets.length;i++){tr[i]={};
+  Gs.G.forEach((g,gi)=>{const ch=g.chars[0],mv=new Set();
+   for(const s of sets[i])for(const e of out.get(s)||[])if(e.l&&e.l.f(ch))mv.add(e.b);
+   if(!mv.size)return;const c=clo(mv),k=key(c);let j=idx.get(k);
+   if(j===undefined){j=sets.length;idx.set(k,j);sets.push(c)}tr[i][gi]=j})}
+ return{n:sets.length,s:0,acc:new Set(sets.map((x,i)=>x.has(N.e)?i:-1).filter(i=>i>=0)),tr}}
+function mini(D,ng){
+ const dead=D.n,nx=(s,g)=>s===dead||D.tr[s][g]===undefined?dead:D.tr[s][g];
+ let p=Array.from({length:D.n+1},(_,s)=>D.acc.has(s)?1:0),k=new Set(p).size;
+ for(;;){const m=new Map();p=p.map((c,s)=>{const key=c+':'+Array.from({length:ng},(_,g)=>p[nx(s,g)]).join();if(!m.has(key))m.set(key,m.size);return m.get(key)});if(m.size===k)break;k=m.size}
+ const dc=p[dead],rep=new Map();p.forEach((c,s)=>{if(!rep.has(c))rep.set(c,s)});
+ const ord=[p[0]],id=new Map([[p[0],0]]),tr=[];
+ for(let i=0;i<ord.length;i++){tr[i]={};const r=rep.get(ord[i]);
+  for(let g=0;g<ng;g++){const c=p[nx(r,g)];if(c===dc)continue;if(!id.has(c)){id.set(c,ord.length);ord.push(c)}tr[i][g]=id.get(c)}}
+ return{n:ord.length,s:0,acc:new Set(ord.map((c,i)=>D.acc.has(rep.get(c))?i:-1).filter(i=>i>=0)),tr}}
+function gD(X,G){const m=new Map();X.tr.forEach((o,a)=>{for(const g in o){const k=a+'>'+o[g];if(!m.has(k))m.set(k,{a,b:o[g],l:[]});m.get(k).l.push(G.G[g].name)}});
+ return{n:X.n,s:X.s,acc:X.acc,edges:[...m.values()].map(e=>({a:e.a,b:e.b,label:e.l.join(' · ')}))}}
+function gN(N){const m=new Map();N.E.forEach(e=>{const k=e.a+'>'+e.b;if(!m.has(k))m.set(k,{a:e.a,b:e.b,l:[]});m.get(k).l.push(e.l?e.l.name:'ε')});
+ return{n:N.n,s:N.s,acc:new Set([N.e]),edges:[...m.values()].map(e=>({a:e.a,b:e.b,label:e.l.join(' · ')}))}}
+function draw(g,hl){
+ const adj=new Map();g.edges.forEach(e=>{if(!adj.has(e.a))adj.set(e.a,[]);adj.get(e.a).push(e.b)});
+ const dep=Array(g.n).fill(-1);dep[g.s]=0;const q=[g.s];
+ for(let h=0;h<q.length;h++)for(const b of adj.get(q[h])||[])if(dep[b]<0){dep[b]=dep[q[h]]+1;q.push(b)}
+ const cnt=[],pos=[];let md=0;
+ q.forEach(s=>{const d=dep[s];cnt[d]=(cnt[d]||0)+1;pos[s]={x:60+d*92,y:48+(cnt[d]-1)*78};md=Math.max(md,d)});
+ const W=120+md*92,H=96+(Math.max(...cnt)-1)*78,has=new Set(g.edges.map(e=>e.a+'>'+e.b));
+ let s=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Ավտոմատի գրաֆ"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>`;
+ let lbl='';
+ g.edges.forEach(e=>{const A=pos[e.a],B=pos[e.b];if(!A||!B)return;
+  if(e.a===e.b){s+=`<path class="ed" marker-end="url(#ar)" d="M${A.x-9} ${A.y-16}C${A.x-32} ${A.y-54} ${A.x+32} ${A.y-54} ${A.x+9} ${A.y-16}"/>`;lbl+=`<text class="lb" x="${A.x}" y="${A.y-47}">${esc(e.label)}</text>`;return}
+  const dx=B.x-A.x,dy=B.y-A.y,L=Math.hypot(dx,dy),px=-dy/L,py=dx/L;
+  const back=dep[e.b]<=dep[e.a],rev=has.has(e.b+'>'+e.a),cv=back?34:(rev||dep[e.b]-dep[e.a]>1?24:0);
+  const cx=(A.x+B.x)/2+px*cv*2,cy=(A.y+B.y)/2+py*cv*2;
+  const u=(x,y,P)=>{const l=Math.hypot(x-P.x,y-P.y)||1;return[(x-P.x)/l,(y-P.y)/l]};
+  const[ux,uy]=u(cx,cy,A),[vx,vy]=u(cx,cy,B);
+  s+=`<path class="ed" marker-end="url(#ar)" d="M${A.x+ux*17} ${A.y+uy*17}Q${cx} ${cy} ${B.x+vx*20} ${B.y+vy*20}"/>`;
+  lbl+=`<text class="lb" x="${(A.x+2*cx+B.x)/4}" y="${(A.y+2*cy+B.y)/4}">${esc(e.label)}</text>`});
+ s+=lbl;const P0=pos[g.s];s+=`<path class="ed" marker-end="url(#ar)" d="M${P0.x-54} ${P0.y}L${P0.x-20} ${P0.y}"/>`;
+ for(const st of q){const P=pos[st];s+=`<g class="nd${hl===st?' on':''}" data-s="${st}"><circle class="mn" cx="${P.x}" cy="${P.y}" r="17"/>${g.acc.has(st)?`<circle class="ring" cx="${P.x}" cy="${P.y}" r="21"/>`:''}<text x="${P.x}" y="${P.y}">q${st}</text></g>`}
+ return s+'</svg>'}
+
+let cur=null,tab='min',hl=-1,path=[0];
+const gx=$('#gx'),re=$('#re'),tin=$('#tin'),rgE=$('#rg');
+function setHl(i){hl=i;document.querySelectorAll('#gx .nd').forEach(n=>n.classList.toggle('on',+n.dataset.s===i&&tab==='min'))}
+function show(){if(!cur)return;let g;
+ if(tab==='nfa'){if(cur.N.n>100){gx.innerHTML='<p class="mut" style="padding:10px">NFA-ն չափազանց մեծ է գծագրելու համար։ Տեսեք DFA-ն։</p>';return}g=gN(cur.N)}
+ else g=gD(tab==='dfa'?cur.D:cur.M,cur.Gs);
+ gx.innerHTML=draw(g,tab==='min'?hl:-1)}
+function runTest(){if(!cur)return;const M=cur.M,of=cur.Gs.of;let s=M.s,dead=null;path=[s];
+ for(const ch of tin.value){const g=of[ch],n=g===undefined?undefined:M.tr[s][g];if(n===undefined){dead=ch;break}s=n;path.push(s)}
+ const ok=dead===null&&M.acc.has(s);rgE.max=path.length-1;rgE.value=path.length-1;
+ $('#res').innerHTML=(ok?'<b class="ok">Ընդունվեց</b>':'<b class="bad">Մերժվեց</b>')+' <code>'+path.map(q=>'q'+q).join(' → ')+'</code>'+(dead!==null?`<br><span class="mut">Անցում չկա «${esc(dead)}» սիմվոլով</span>`:!ok?'<br><span class="mut">Ավարտվեց ոչ վերջնական վիճակում</span>':'');
+ setHl(path[path.length-1])}
+function build(){$('#err').textContent='';
+ try{const src=re.value;if(!src)throw Error('Մուտքագրեք արտահայտություն');
+  const N=nfa(parse(src)),Gs=groups(N),D=dfa(N,Gs),M=mini(D,Gs.G.length);cur={N,Gs,D,M};
+  $('#st').textContent=`NFA՝ ${N.n} վիճակ · DFA՝ ${D.n} · մինիմալ DFA՝ ${M.n} (հեռացվել է ${D.n-M.n}) · այբուբենի խմբեր՝ ${Gs.G.length}`;
+  show();runTest()}catch(e){$('#err').textContent=e.message}}
+$('#bt').onclick=build;re.onkeydown=e=>{if(e.key==='Enter')build()};
+tin.oninput=runTest;rgE.oninput=()=>setHl(path[+rgE.value]);
+$('#tabs').onclick=e=>{const t=e.target.dataset.t;if(!t)return;tab=t;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b===e.target));show()};
+['(a|b)*abb','a(b|c)*d+','[0-9]+(\\.[0-9]+)?'].forEach(p=>{const b=document.createElement('button');b.innerHTML='<code>'+esc(p)+'</code>';b.onclick=()=>{re.value=p;build()};$('#pre').appendChild(b)});
+
+const DET=[{n:'Էլ. հասցե',re:'[a-zA-Z0-9._]+@[a-zA-Z0-9]+(\\.[a-zA-Z0-9]+)+'},{n:'Քարտի համար',re:'\\d{4}[- ]?\\d{4}[- ]?\\d{4}[- ]?\\d{4}'},{n:'Հեռախոս (ՀՀ)',re:'\\+374 ?\\d\\d ?\\d{6}'},{n:'API բանալի',re:'sk-[A-Za-z0-9]{16,}'}];
+DET.forEach((d,i)=>{const N=nfa(parse(d.re));d.Gs=groups(N);d.M=mini(dfa(N,d.Gs),d.Gs.G.length);d.on=true;d.c='m'+i;
+ const w=document.createElement('div');w.className='row';
+ w.innerHTML=`<label><input type="checkbox" checked data-i="${i}"><span class="sw ${d.c}"></span>${d.n}</label><button data-v="${i}">ավտոմատ</button>`;$('#dets').appendChild(w)});
+$('#dets').onclick=e=>{const t=e.target;if(t.dataset.i!==undefined){DET[+t.dataset.i].on=t.checked;scan()}if(t.dataset.v!==undefined){re.value=DET[+t.dataset.v].re;build();gx.scrollIntoView({block:'nearest'})}};
+const luhn=v=>{const d=v.replace(/\D/g,'').split('').reverse().map(Number);return d.length>0&&d.reduce((s,x,i)=>s+(i%2?(x*2>9?x*2-9:x*2):x),0)%10===0};
+function ml(d,t,i){let s=d.M.s,last=0;for(let j=i;j<t.length;j++){const g=d.Gs.of[t[j]];if(g===undefined)break;s=d.M.tr[s][g];if(s===undefined)break;if(d.M.acc.has(s))last=j+1-i}return last}
+const mask=v=>v.length>6?v.slice(0,2)+'•'.repeat(v.length-4)+v.slice(-2):'•'.repeat(v.length);
+function scan(){const t=$('#txt').value,M=[];let i=0;
+ while(i<t.length){let b=null;for(const d of DET){if(!d.on)continue;const l=ml(d,t,i);if(l>0&&(!b||l>b.l))b={d,l}}if(b){M.push({i,l:b.l,d:b.d});i+=b.l}else i++}
+ let h='',p=0;const red=$('#rd').checked;
+ for(const m of M){h+=esc(t.slice(p,m.i))+`<mark class="${m.d.c}">${red?'['+m.d.n+']':esc(t.substr(m.i,m.l))}</mark>`;p=m.i+m.l}
+ $('#out').innerHTML=h+esc(t.slice(p));
+ $('#list').innerHTML=M.length?'<ul>'+M.map(m=>{const v=t.substr(m.i,m.l);const x=m.d===DET[1]?(luhn(v)?' <span class="ok">Luhn ✓</span>':' <span class="bad">Luhn ✗ հավանաբար կեղծ դրական</span>'):'';return`<li><mark class="${m.d.c}">${m.d.n}</mark> <code>${esc(mask(v))}</code>${x}</li>`}).join('')+'</ul>':'<p class="mut">Զգայուն տվյալ չի գտնվել</p>'}
+$('#txt').oninput=scan;$('#rd').onchange=scan;
+build();scan();
+</script>
+</body>
+</html>
